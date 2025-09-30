@@ -1,23 +1,26 @@
 import { Card, CardContent, IconButton, Typography } from '@mui/material';
 import { Delete, Edit } from '@mui/icons-material';
 
-import type { Book } from './types';
+import type { Book, Category } from './types';
 import React from 'react';
 
 interface Props {
   book: Book;
+  categories: Category[];
   onEdit: (b: Book) => void;
-  onDelete: (id: string) => void;
+  onDelete: (id: number) => void;
 }
 
-const BookItem: React.FC<Props> = ({ book, onEdit, onDelete }) => {
+const BookItem: React.FC<Props> = ({ book, categories, onEdit, onDelete }) => {
+  const categoryName = categories.find(cat => cat.id === book.category)?.name || 'Unknown';
+
   return (
     <Card className="rounded-xl shadow-sm">
       <CardContent className="flex justify-between items-center">
         <div>
           <Typography variant="h6">{book.title}</Typography>
           <Typography variant="body2" className="text-gray-600">
-            {book.author} • {book.year} • {book.category}
+            {book.author} • {book.year} • {categoryName}
           </Typography>
         </div>
         <div className="flex gap-2">

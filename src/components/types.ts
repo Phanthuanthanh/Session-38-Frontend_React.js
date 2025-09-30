@@ -1,7 +1,12 @@
 export interface Book {
-  id: string;
+  id: number;
   title: string;
   author: string;
   year: number;
-  category: string;
+  category: number;
+}
+
+export interface Category {
+  id: number;
+  name: string;
 }

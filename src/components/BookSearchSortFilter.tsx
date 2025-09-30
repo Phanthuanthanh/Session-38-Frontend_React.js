@@ -50,8 +50,8 @@ const BookSearchSortFilter: React.FC<Props> = ({
           onChange={(e) => onCategoryChange(e.target.value)}
         >
           <MenuItem value="all">All</MenuItem>
-          {categories.map((c) => (
-            <MenuItem key={c} value={c}>
+          {categories.map((c, index) => (
+            <MenuItem key={index + 1} value={(index + 1).toString()}>
               {c}
             </MenuItem>
           ))}

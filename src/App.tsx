@@ -1,66 +1,82 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
+import { Button, CircularProgress, Alert } from '@mui/material';
 
-import type { Book } from './components/types';
+import type { Book, Category } from './components/types';
 import BookForm from './components/BookForm';
 import BookList from './components/BookList';
 import BookSearchSortFilter from './components/BookSearchSortFilter';
-import { Button } from '@mui/material';
-
-const initialBooks: Book[] = [
-  {
-    id: '1',
-    title: 'The Great Gatsby',
-    author: 'F. Scott Fitzgerald',
-    year: 1925,
-    category: 'Novel',
-  },
-  {
-    id: '2',
-    title: 'A Brief History of Time',
-    author: 'Stephen Hawking',
-    year: 1988,
-    category: 'Science',
-  },
-  {
-    id: '3',
-    title: 'Sapiens',
-    author: 'Yuval Noah Harari',
-    year: 2011,
-    category: 'History',
-  },
-];
+import { bookAPI, categoryAPI } from './services/api';
 
 const App: React.FC = () => {
-  const [books, setBooks] = useState<Book[]>(initialBooks);
+  const [books, setBooks] = useState<Book[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [openForm, setOpenForm] = useState(false);
   const [editing, setEditing] = useState<Partial<Book> | undefined>();
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
-  const [category, setCategory] = useState('all');
+  const [categoryFilter, setCategoryFilter] = useState('all');
   const [sortBy, setSortBy] = useState<'title' | 'year'>('title');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
 
-  const categories = useMemo(
-    () => Array.from(new Set(books.map((b) => b.category))).sort(),
-    [books],
-  );
+  useEffect(() => {
+    const loadData = async () => {
+      try {
+        setLoading(true);
+        const [booksData, categoriesData] = await Promise.all([
+          bookAPI.getBooks(),
+          categoryAPI.getCategories()
+        ]);
+        setBooks(booksData);
+        setCategories(categoriesData);
+        setError(null);
+      } catch (err) {
+        setError('Không thể tải dữ liệu. Vui lòng kiểm tra kết nối server.');
+        console.error('Error loading data:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
 
-  const handleSubmit = (data: {
-    id?: string;
-    title: string;
-    author: string;
-    year: number;
-    category: string;
-  }) => {
-    if (data.id) {
-      setBooks((prev) =>
-        prev.map((b) => (b.id === data.id ? ({ ...b, ...data } as Book) : b)),
-      );
-    } else {
-      const id = Date.now().toString();
-      setBooks((prev) => [{ id, ...data }, ...prev]);
+    loadData();
+  }, []);
+
+  const handleSubmit = async (data: Omit<Book, 'id'>) => {
+    try {
+      if (editing?.id) {
+        const updatedBook = await bookAPI.updateBook(editing.id, data);
+        setBooks((prev) =>
+          prev.map((b) => (b.id === editing.id ? updatedBook : b))
+        );
+      } else {
+        const newBook = await bookAPI.createBook(data);
+        setBooks((prev) => [newBook, ...prev]);
+      }
+      setOpenForm(false);
+      setEditing(undefined);
+    } catch (err) {
+      console.error('Error submitting form:', err);
+      setError('Không thể lưu sách. Vui lòng thử lại.');
     }
-    setOpenForm(false);
+  };
+
+  const handleDelete = async (id: number) => {
+    const book = books.find(b => b.id === id);
+    if (book) {
+      const isConfirmed = window.confirm(`Bạn có chắc chắn muốn xóa sách "${book.title}" không?`);
+      
+      if (isConfirmed) {
+        try {
+          await bookAPI.deleteBook(id);
+          setBooks((prev) => prev.filter((b) => b.id !== id));
+          setError(null);
+        } catch (err) {
+          console.error('Error deleting book:', err);
+          setError('Không thể xóa sách. Vui lòng thử lại.');
+        }
+      }
+    }
   };
 
   const filteredSorted = useMemo(() => {
@@ -71,7 +87,10 @@ const App: React.FC = () => {
         (b) => b.title.toLowerCase().includes(q) || b.author.toLowerCase().includes(q),
       );
     }
-    if (category !== 'all') out = out.filter((b) => b.category === category);
+    if (categoryFilter !== 'all') {
+      const categoryId = Number(categoryFilter);
+      out = out.filter((b) => b.category === categoryId);
+    }
 
     out.sort((a, b) => {
       if (sortBy === 'title') {
@@ -83,7 +102,31 @@ const App: React.FC = () => {
       }
     });
     return out;
-  }, [books, search, category, sortBy, sortDir]);
+  }, [books, search, categoryFilter, sortBy, sortDir]);
+
+  if (loading) {
+    return (
+      <div className="flex justify-center items-center min-h-screen">
+        <CircularProgress />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="max-w-4xl mx-auto p-6">
+        <Alert severity="error" className="mb-4">
+          {error}
+        </Alert>
+        <Button 
+          variant="contained" 
+          onClick={() => window.location.reload()}
+        >
+          Tải lại trang
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-4xl mx-auto p-6 bg-gray-50 min-h-screen">
@@ -102,19 +145,19 @@ const App: React.FC = () => {
       <div className="mt-4">
         <BookSearchSortFilter
           search={search}
-          category={category}
+          category={categoryFilter}
           sortBy={sortBy}
           sortDir={sortDir}
-          categories={categories}
+          categories={categories.map(cat => cat.name)}
           onSearchChange={setSearch}
-          onCategoryChange={setCategory}
+          onCategoryChange={setCategoryFilter}
           onSortChange={(by, dir) => {
             setSortBy(by);
             setSortDir(dir);
           }}
           onClear={() => {
             setSearch('');
-            setCategory('all');
+            setCategoryFilter('all');
             setSortBy('title');
             setSortDir('asc');
           }}
@@ -124,19 +167,25 @@ const App: React.FC = () => {
       <div className="mt-6">
         <BookList
           books={filteredSorted}
+          categories={categories}
           onEdit={(b) => {
             setEditing(b);
             setOpenForm(true);
           }}
-          onDelete={(id) => setBooks((prev) => prev.filter((b) => b.id !== id))}
+          onDelete={handleDelete}
         />
       </div>
 
       <BookForm
         open={openForm}
         initial={editing}
-        onClose={() => setOpenForm(false)}
+        onClose={() => {
+          setOpenForm(false);
+          setEditing(undefined);
+        }}
         onSubmit={handleSubmit}
+        books={books}
+        categories={categories}
       />
     </div>
   );
